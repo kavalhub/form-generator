@@ -8,6 +8,9 @@ use Kavalhub\FormGenerator\Html\CsrfHiddenInput;
 use Kavalhub\FormGenerator\Html\Form;
 use Kavalhub\FormGenerator\Html\InputSubmit;
 use Kavalhub\FormGenerator\Html\InputText;
+use Kavalhub\FormGenerator\Html\Table\Table;
+use Kavalhub\FormGenerator\Html\Table\Td;
+use Kavalhub\FormGenerator\Html\Table\Tr;
 use Kavalhub\FormGenerator\Request\ArrayRequest;
 use Kavalhub\FormGenerator\Storage\SessionElementStorage;
 use Kavalhub\FormGenerator\Validator\ElementValidator;
@@ -118,6 +121,22 @@ final class ElementValidatorTest extends TestCase
         $validator = new ElementValidator(new ArrayRequest(['test_a' => 'value']));
 
         $this->assertTrue($validator->handle($form));
+    }
+
+    public function testHandleSkipsLayoutTableWithoutGetFormName(): void
+    {
+        $form = new Form('f');
+        $name = (new InputText('name'))->setRequired();
+        $table = (new Table())->addElement(
+            (new Tr())->addElement(new Td('row')),
+        );
+        $form->addElement($name)->addElement($table);
+
+        $validator = new ElementValidator(new ArrayRequest(['f_name' => 'ok']));
+
+        $this->assertTrue($validator->handle($form));
+        $this->assertSame('ok', $name->getValue());
+        $this->assertFalse($name->isError());
     }
 
     public function testPrepareSeedsCsrfTokenForRender(): void
