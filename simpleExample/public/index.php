@@ -9,18 +9,27 @@ use Kavalhub\FormGenerator\Ajax\ElementAjaxHandler;
 use Kavalhub\FormGenerator\Ajax\ThemeAjaxRenderStrategy;
 use Kavalhub\FormGenerator\Event\ElementChangedEvent;
 use Kavalhub\FormGenerator\Event\ElementEventDispatcher;
+use Kavalhub\FormGenerator\Element\Interface\ElementInterface;
+use Kavalhub\FormGenerator\Html\CsrfHiddenInput;
 use Kavalhub\FormGenerator\Html\Form;
 use Kavalhub\FormGenerator\Html\Group;
 use Kavalhub\FormGenerator\Html\InputRadio;
 use Kavalhub\FormGenerator\Html\InputSubmit;
+use Kavalhub\FormGenerator\Html\InputText;
 use Kavalhub\FormGenerator\Html\Label;
+use Kavalhub\FormGenerator\Html\Paginator;
+use Kavalhub\FormGenerator\Request\Interface\RequestInterface;
+use Kavalhub\FormGenerator\Html\Table\Table;
+use Kavalhub\FormGenerator\Html\Table\Td;
+use Kavalhub\FormGenerator\Html\Table\Th;
+use Kavalhub\FormGenerator\Html\Table\Tr;
 use Kavalhub\FormGenerator\Render\ElementRenderer;
 use Kavalhub\FormGenerator\Render\RenderTheme;
 use Kavalhub\FormGenerator\Request\ElementRequest;
 use Kavalhub\FormGenerator\Storage\SessionElementStorage;
+use Kavalhub\FormGenerator\Util\ElementDataCollector;
 use Kavalhub\FormGenerator\Validator\ElementValidator;
 
-// 1. Инициализация базовых компонентов
 $request = new ElementRequest();
 $storage = new SessionElementStorage();
 $validator = new ElementValidator($request, $storage);
@@ -28,109 +37,328 @@ $dispatcher = new ElementEventDispatcher();
 $renderer = new ElementRenderer();
 $isAjax = AjaxRequest::isXmlHttpRequest();
 
-// 2. Константы для избежания магических строк в коде
-class Constant
+final class Constant
 {
     public const SETTINGS = 's';
     public const THEME = 'theme';
     public const TRANSPORT = 'transport';
+    public const CATALOG = 'c';
+    public const QUERY = 'q';
+    public const RESULTS = 'res';
+    public const PAGINATOR = 'pn';
 }
 
-// 3. Формирование шапки страницы
-$header = (new Group('header'))->addElement(
-        (new Label('title'))->setLabel('<h1>simpleExample</h1>')
-                ->setAllowHtml(),
-)
-        ->addElement(
-                (new Label('subtitle'))->setLabel('<p>Упрощённая demo-version</p>')
-                        ->setAllowHtml(),
-        );
+/** @return list<array{sku: string, name: string, price: string}> */
+function catalogItems(): array
+{
+    return [
+        ['sku' => 'A-100', 'name' => 'Стол письменный', 'price' => '12 900'],
+        ['sku' => 'A-110', 'name' => 'Стул офисный', 'price' => '4 500'],
+        ['sku' => 'A-120', 'name' => 'Тумба подставка', 'price' => '6 200'],
+        ['sku' => 'B-200', 'name' => 'Шкаф для документов', 'price' => '18 700'],
+        ['sku' => 'B-210', 'name' => 'Стеллаж открытый', 'price' => '9 300'],
+        ['sku' => 'B-220', 'name' => 'Кресло руководителя', 'price' => '27 400'],
+        ['sku' => 'C-300', 'name' => 'Лампа настольная', 'price' => '2 150'],
+        ['sku' => 'C-310', 'name' => 'Органайзер', 'price' => '890'],
+        ['sku' => 'C-320', 'name' => 'Доска маркерная', 'price' => '3 400'],
+        ['sku' => 'D-400', 'name' => 'Диван для переговорной', 'price' => '41 000'],
+        ['sku' => 'D-410', 'name' => 'Стол переговорный', 'price' => '33 500'],
+        ['sku' => 'D-420', 'name' => 'Вешалка напольная', 'price' => '1 750'],
+    ];
+}
 
-// 4. Формирование формы настроек
-$settingsSubmit = (new InputSubmit('apply'))->setDefaultValue('Применить');
+/**
+ * @param list<array{sku: string, name: string, price: string}> $items
+ * @return list<array{sku: string, name: string, price: string}>
+ */
+function filterCatalogItems(array $items, string $query): array
+{
+    $query = trim($query);
+    if ($query === '') {
+        return $items;
+    }
 
-$settings = (new Form(Constant::SETTINGS))->setMethod('get')
-        ->enableCsrf()
-        ->addElement(
-                (new Group('th'))->addClass(['d-flex', 'align-items-center', 'gap-3', 'flex-wrap'])
-                        ->addElement(
-                                (new Label('tl'))->setLabel('Тема рендеринга:')
-                                        ->addClass(['mb-0'])
-                        )
-                        ->addElement(
-                                (new InputRadio(Constant::THEME, 'html'))->setLabel('Html')
-                                        ->setChecked()
-                        )
-                        ->addElement((new InputRadio(Constant::THEME, 'bootstrap'))->setLabel('Bootstrap')),
-        )
-        ->addElement(
-                (new Group('tr'))->addClass(['d-flex', 'align-items-center', 'gap-3', 'flex-wrap'])
-                        ->addElement(
-                                (new Label('tr'))->setLabel('Режим отправки:')
-                                        ->addClass(['mb-0'])
-                        )
-                        ->addElement(
-                                (new InputRadio(Constant::TRANSPORT, 'classic'))->setLabel('GET/POST')
-                                        ->setChecked()
-                        )
-                        ->addElement((new InputRadio(Constant::TRANSPORT, 'ajax'))->setLabel('AJAX')),
-        )
-        ->addElement($settingsSubmit);
+    $needle = mb_strtolower($query);
 
-// 5. Сборка страницы и привязка диспетчера событий
-$page = (new Group('p'))->addElement($header)
-        ->addElement($settings)
-        ->addClass(['simple-page'])
-        ->setDispatcher($dispatcher)
-        ->addCallbackValidator(static function ($page) {
-            $settings = $page->getByName(Constant::SETTINGS);
-            $values = $settings->getValueArray();
+    return array_values(array_filter(
+        $items,
+        static fn (array $row): bool => str_contains(mb_strtolower($row['sku'] . ' ' . $row['name']), $needle),
+    ));
+}
 
-            // Извлекаем выбранный транспорт (по умолчанию 'classic')
-            $transport = ($values[Constant::TRANSPORT] ?? [])[0] ?? 'classic';
-
-            // Включаем или выключаем флаг AJAX у корневой страницы
-            $page->setAjax($transport === 'ajax');
-        });
-
-// Обработчик: Реагирует на изменение и настраивает тему рендеринга
-$dispatcher->addListener(ElementChangedEvent::class, function (ElementChangedEvent $event) use ($renderer): void {
-    $page = $event->getElement();
-    $settings = $page->getByName(Constant::SETTINGS);
-    $values = $settings->getValueArray();
-
-    // Извлекаем выбранную тему (по умолчанию 'html')
-    $theme = ($values[Constant::THEME] ?? [])[0] ?? 'html';
-
-    // Переключаем тему самого рендерера элементов
+function applyThemeFromSettings(Form $settings, ElementRenderer $renderer): void
+{
+    $theme = ($settings->getValueArray()[Constant::THEME] ?? [])[0] ?? 'html';
     $renderer->setTheme(
-            match ($theme) {
-                'bootstrap' => RenderTheme::bootstrap(),
-                default => RenderTheme::plain(),
-            }
+        match ($theme) {
+            'bootstrap' => RenderTheme::bootstrap(),
+            default => RenderTheme::plain(),
+        },
     );
-});
+}
 
-// =============================================================================
-// ОСНОВНАЯ ЛОГИКА ВЫПОЛНЕНИЯ
-// =============================================================================
+function bindSettingsFromRequest(RequestInterface $request, ElementInterface $element): void
+{
+    if ($element instanceof CsrfHiddenInput) {
+        return;
+    }
 
-$validator->prepare($page);
+    if ($element->getComposite()) {
+        foreach ($element->getComposite()->getAll() as $child) {
+            bindSettingsFromRequest($request, $child);
+        }
+    }
 
-if ($validator->checkSubmit($settingsSubmit) || $isAjax) {
-    if ($validator->handle($page)) {
-        $dispatcher->dispatch(new ElementChangedEvent($page));
+    $request->setValue($element);
+}
+
+function applyAjaxMarkers(Form $settings, InputText $query, InputSubmit $catalogSubmit, Paginator $paginator): void
+{
+    $transport = ($settings->getValueArray()[Constant::TRANSPORT] ?? [])[0] ?? 'classic';
+    $enabled = $transport === 'ajax';
+    $query->setAjax($enabled);
+    $catalogSubmit->setAjax($enabled);
+    // Пагинатор всегда AJAX (как FacetProductForm / edu-928)
+    $paginator->setAjax(true);
+}
+
+/**
+ * Query для ссылок пагинатора: settings + catalog из текущего request/дерева
+ * (тема/транспорт сохраняются в href, без сессии). Как ShowListAction::getQueryList / FacetProductForm.
+ *
+ * @return array<string, scalar|array<int|string, scalar|null>>
+ */
+function buildPaginatorQueryList(
+    Form $settings,
+    Form $catalog,
+    Paginator $paginator,
+    InputSubmit $settingsSubmit,
+    InputSubmit $catalogSubmit,
+): array {
+    $list = [];
+    foreach (
+        ElementDataCollector::collectByFormName($settings)
+        + ElementDataCollector::collectByFormName($catalog) as $key => $value
+    ) {
+        // radio/checkbox приходят массивом — в query одно значение
+        if (is_array($value)) {
+            $value = $value[0] ?? '';
+        }
+        $list[$key] = $value;
+    }
+
+    unset(
+        $list[$paginator->getByName('page')->getFormName()],
+        $list[$settingsSubmit->getFormName()],
+        $list[$catalogSubmit->getFormName()],
+        $list['action'],
+    );
+
+    return arrayRemoveEmpty($list);
+}
+
+/**
+ * @param array<string, mixed> $haystack
+ * @return array<string, mixed>
+ */
+function arrayRemoveEmpty(array $haystack): array
+{
+    foreach ($haystack as $key => $value) {
+        if (is_array($value)) {
+            $haystack[$key] = arrayRemoveEmpty($value);
+        }
+        if ($haystack[$key] === '' || $haystack[$key] === null || $haystack[$key] === []) {
+            unset($haystack[$key]);
+        }
+    }
+
+    return $haystack;
+}
+
+/**
+ * @param list<array{sku: string, name: string, price: string}> $filtered
+ */
+function rebuildResults(
+    Form $settings,
+    Form $catalog,
+    Table $table,
+    Paginator $paginator,
+    ElementValidator $validator,
+    InputSubmit $settingsSubmit,
+    InputSubmit $catalogSubmit,
+    array $filtered,
+): void {
+    $paginator->bind($validator);
+    $paginator->setQueryList(
+        buildPaginatorQueryList($settings, $catalog, $paginator, $settingsSubmit, $catalogSubmit),
+    );
+    $paginator->setCount(count($filtered));
+
+    foreach (iterator_to_array($table->getAll()) as $child) {
+        $table->removeElement($child);
+    }
+
+    $table->addElement(
+        (new Tr())
+            ->addElement(new Th('Артикул'))
+            ->addElement(new Th('Название'))
+            ->addElement(new Th('Цена')),
+    );
+
+    $slice = array_slice($filtered, $paginator->getOffset(), $paginator->getLimit());
+    foreach ($slice as $row) {
+        $table->addElement(
+            (new Tr())
+                ->addElement(new Td($row['sku']))
+                ->addElement(new Td($row['name']))
+                ->addElement(new Td($row['price'])),
+        );
+    }
+
+    if ($slice === []) {
+        $table->addElement(
+            (new Tr())->addElement(new Td('Ничего не найдено')),
+        );
     }
 }
 
+$header = (new Group('header'))->addElement(
+    (new Label('title'))->setLabel('<h1>simpleExample</h1>')->setAllowHtml(),
+)->addElement(
+    (new Label('subtitle'))->setLabel('<p>header / settings / table / footer</p>')->setAllowHtml(),
+);
+
+$settingsSubmit = (new InputSubmit('apply'))->setDefaultValue('Применить');
+
+$settings = (new Form(Constant::SETTINGS))->setMethod('get')
+    ->enableCsrf()
+    ->addElement(
+        (new Group('th'))->addClass(['d-flex', 'align-items-center', 'gap-3', 'flex-wrap'])
+            ->addElement((new Label('tl'))->setLabel('Тема рендеринга:')->addClass(['mb-0']))
+            ->addElement((new InputRadio(Constant::THEME, 'html'))->setLabel('Html')->setChecked())
+            ->addElement((new InputRadio(Constant::THEME, 'bootstrap'))->setLabel('Bootstrap')),
+    )
+    ->addElement(
+        (new Group('tr'))->addClass(['d-flex', 'align-items-center', 'gap-3', 'flex-wrap'])
+            ->addElement((new Label('trl'))->setLabel('Режим отправки:')->addClass(['mb-0']))
+            ->addElement(
+                (new InputRadio(Constant::TRANSPORT, 'classic'))->setLabel('GET/POST')->setChecked(),
+            )
+            ->addElement((new InputRadio(Constant::TRANSPORT, 'ajax'))->setLabel('AJAX')),
+    )
+    ->addElement($settingsSubmit);
+
+$query = (new InputText(Constant::QUERY))
+    ->setPlaceholder('от 2 символов или пусто')
+    ->addCallbackValidator(static function (InputText $element): bool {
+        $value = (string)$element->getValue();
+        if ($value !== '' && mb_strlen($value) < 2) {
+            $element->addError(['Минимум 2 символа']);
+
+            return false;
+        }
+
+        return true;
+    });
+
+$catalogSubmit = (new InputSubmit('go'))->setDefaultValue('Найти');
+$table = new Table();
+$paginator = new Paginator(Constant::PAGINATOR, 5, 1);
+$results = (new Group(Constant::RESULTS))
+    ->addElement($table)
+    ->addElement($paginator);
+
+$catalog = (new Form(Constant::CATALOG))->setMethod('get')
+    ->setUrlState('replaceState')
+    ->addElement(
+        (new Group('qf'))->addClass(['d-flex', 'align-items-end', 'gap-2', 'flex-wrap', 'mb-3'])
+            ->addElement((new Label('ql'))->setLabel('Поиск')->addClass(['mb-0']))
+            ->addElement($query)
+            ->addElement($catalogSubmit),
+    )
+    ->addElement($results);
+
+$footer = (new Group('footer'))->addElement(
+    (new Label('note'))->setLabel(
+        '<p class="mb-0">Тема — полный reload. Поле поиска — field REPLACE (CLASS/ERROR). Пагинатор — block REPLACE results.</p>',
+    )->setAllowHtml(),
+);
+
+$page = (new Group('p'))
+    ->addElement($header)
+    ->addElement($settings)
+    ->addElement($catalog)
+    ->addElement($footer)
+    ->addClass(['simple-page'])
+    ->setDispatcher($dispatcher);
+
+$dispatcher->addListener(
+    ElementChangedEvent::class,
+    static function (ElementChangedEvent $event) use ($renderer): void {
+        $root = $event->getElement();
+        $settingsForm = $root->getByName(Constant::SETTINGS);
+        if ($settingsForm instanceof Form) {
+            applyThemeFromSettings($settingsForm, $renderer);
+        }
+    },
+);
+
+$ajaxHandler = new ElementAjaxHandler($validator, new ThemeAjaxRenderStrategy($renderer));
+
+$validator->prepare($page);
+bindSettingsFromRequest($request, $settings);
+applyThemeFromSettings($settings, $renderer);
+applyAjaxMarkers($settings, $query, $catalogSubmit, $paginator);
+
 if ($isAjax) {
     header('Content-Type: application/json; charset=utf-8');
-    $handler = new ElementAjaxHandler($validator, new ThemeAjaxRenderStrategy($renderer));
-    // handle() уже вызван выше один раз; handleForm только рендерит JSON
-    echo $handler->handleForm($page)->jsonEncode();
+
+    $targetId = AjaxRequest::readTargetId();
+    $target = $targetId !== null ? ElementDataCollector::findById($page, $targetId) : null;
+
+    if ($target instanceof InputText && $targetId !== null) {
+        echo $ajaxHandler->handleField($page, $targetId)->jsonEncode();
+
+        return;
+    }
+
+    // Submit / paginator: settings (CSRF) не трогаем; Table без getFormName — не handle($catalog)
+    $validator->handle($query);
+    $filtered = filterCatalogItems(catalogItems(), (string)$query->getValue());
+    rebuildResults(
+        $settings,
+        $catalog,
+        $table,
+        $paginator,
+        $validator,
+        $settingsSubmit,
+        $catalogSubmit,
+        $filtered,
+    );
+    echo $ajaxHandler->handleBlock($results)->jsonEncode();
 
     return;
 }
+
+if ($validator->checkSubmit($settingsSubmit)) {
+    if ($validator->handle($settings)) {
+        $dispatcher->dispatch(new ElementChangedEvent($page));
+        applyAjaxMarkers($settings, $query, $catalogSubmit, $paginator);
+    }
+}
+
+$validator->handle($query);
+$filtered = filterCatalogItems(catalogItems(), (string)$query->getValue());
+rebuildResults(
+    $settings,
+    $catalog,
+    $table,
+    $paginator,
+    $validator,
+    $settingsSubmit,
+    $catalogSubmit,
+    $filtered,
+);
 
 ?>
 <!DOCTYPE html>
@@ -149,6 +377,7 @@ if ($isAjax) {
         .simple-block--settings {border-color: #9b59b6;}
         .simple-block--table {border-color: #27ae60;min-height: 8rem;}
         .simple-block--footer {border-color: #95a5a6;font-size: 0.875rem;}
+        .fg-field-error, .invalid-feedback {display: block;color: #b00020;font-size: 0.875rem;margin-top: 0.25rem;}
     </style>
     <script src="js/form-generator-ajax.js" defer></script>
 </head>
@@ -167,12 +396,12 @@ if ($isAjax) {
 
     <main class="simple-block simple-block--table" id="layout-table">
         <p class="simple-block__label">table</p>
-        <?php /*= $table */ ?>
+        <?= $renderer->html($catalog) ?>
     </main>
 
     <footer class="simple-block simple-block--footer" id="layout-footer">
         <p class="simple-block__label">footer</p>
-        <?php /*= $footer */ ?>
+        <?= $renderer->html($footer) ?>
     </footer>
 </div>
 </body>
