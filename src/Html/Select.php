@@ -67,7 +67,7 @@ class Select extends HtmlCompositeElementWithValue
     {
         $selected = $this->getSelected();
 
-        return $selected[0] ?? ($this->value !== '' ? $this->value : $this->defaultValue);
+        return $selected[0] ?? ($this->value !== null ? $this->value : $this->defaultValue);
     }
 
     public function render(string $innerHtml = ''): string

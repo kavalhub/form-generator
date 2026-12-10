@@ -6,7 +6,7 @@ namespace Kavalhub\FormGenerator\Element\Trait;
 
 trait Value
 {
-    protected string $value = '';
+    protected ?string $value = null;
     protected string $defaultValue = '';
     protected bool $useStorage = false;
 
@@ -23,7 +23,7 @@ trait Value
 
     public function getValue(): string
     {
-        return $this->value !== '' ? $this->value : $this->defaultValue;
+        return $this->value !== null ? $this->value : $this->defaultValue;
     }
 
     public function setValue(string $value): self

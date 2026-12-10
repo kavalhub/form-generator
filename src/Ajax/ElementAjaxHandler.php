@@ -38,10 +38,11 @@ final class ElementAjaxHandler
         return $response;
     }
 
+    /**
+     * Render/replace only. Caller must run ElementValidator::handle() once per request before this.
+     */
     public function handleForm(ElementInterface $root, ?string $replaceTargetId = null): AjaxResponse
     {
-        $this->validator->handle($root);
-
         $target = $replaceTargetId !== null
             ? ElementDataCollector::findById($root, $replaceTargetId)
             : $root;

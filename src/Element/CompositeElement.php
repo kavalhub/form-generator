@@ -186,4 +186,12 @@ class CompositeElement extends Element implements CompositeElementInterface
     {
         return $this->elementStorage;
     }
+
+    /**
+     * @return list<ElementInterface>
+     */
+    public function getAllAsArray(): array
+    {
+        return iterator_to_array($this->elementStorage, false);
+    }
 }

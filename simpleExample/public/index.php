@@ -115,18 +115,19 @@ $dispatcher->addListener(ElementChangedEvent::class, function (ElementChangedEve
 // ОСНОВНАЯ ЛОГИКА ВЫПОЛНЕНИЯ
 // =============================================================================
 
+$validator->prepare($page);
+
 if ($validator->checkSubmit($settingsSubmit) || $isAjax) {
-    if ($validator->handle($page)) { // Заполняем элементы актуальными данными из запроса
-        $dispatcher->dispatch(new ElementChangedEvent($page)); // Уведомляем систему об изменениях
+    if ($validator->handle($page)) {
+        $dispatcher->dispatch(new ElementChangedEvent($page));
     }
 }
 
-// Если это AJAX-запрос, возвращаем JSON и завершаем скрипт
 if ($isAjax) {
     header('Content-Type: application/json; charset=utf-8');
     $handler = new ElementAjaxHandler($validator, new ThemeAjaxRenderStrategy($renderer));
-    echo $handler->handleForm($page)
-            ->jsonEncode();
+    // handle() уже вызван выше один раз; handleForm только рендерит JSON
+    echo $handler->handleForm($page)->jsonEncode();
 
     return;
 }
