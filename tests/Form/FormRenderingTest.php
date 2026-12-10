@@ -10,6 +10,9 @@ use Kavalhub\FormGenerator\Html\Label;
 use Kavalhub\FormGenerator\Html\Textarea;
 use Kavalhub\FormGenerator\Html\Table\Td;
 use Kavalhub\FormGenerator\Html\Table\Tr;
+use Kavalhub\FormGenerator\Request\ArrayRequest;
+use Kavalhub\FormGenerator\Storage\SessionElementStorage;
+use Kavalhub\FormGenerator\Validator\ElementValidator;
 use PHPUnit\Framework\TestCase;
 
 final class FormRenderingTest extends TestCase
@@ -94,11 +97,17 @@ final class FormRenderingTest extends TestCase
         session_id('test-csrf-render');
         session_start();
 
+        $storage = new SessionElementStorage();
         $form = (new Form('f'))->enableCsrf();
+        (new ElementValidator(new ArrayRequest([]), $storage))->prepare($form);
+
         $html = $form->render();
+        $token = $form->getByName('csrf_token')->getValue();
 
         $this->assertStringContainsString('type="hidden"', $html);
-        $this->assertStringContainsString('name="f_csrf"', $html);
+        $this->assertStringContainsString('name="f_csrf_token"', $html);
+        $this->assertNotEmpty($token);
+        $this->assertStringContainsString('value="' . $token . '"', $html);
 
         session_write_close();
         $_SESSION = [];

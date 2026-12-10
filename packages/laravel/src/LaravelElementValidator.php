@@ -59,6 +59,11 @@ final class LaravelElementValidator implements ElementValidatorInterface
         return $this->coreValidator->checkSubmit($submit);
     }
 
+    public function prepare(ElementInterface $element): void
+    {
+        $this->coreValidator->prepare($element);
+    }
+
     public function handle(ElementInterface $element): bool
     {
         $coreValid = $this->coreValidator->handle($element);

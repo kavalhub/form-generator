@@ -74,6 +74,29 @@ final class InputElementsTest extends TestCase
         $this->assertSame('admin', $input->getValue());
     }
 
+    public function testGetValueReturnsDefaultUntilSetValueCalled(): void
+    {
+        $input = (new InputText('host'))->setDefaultValue('10.0.0.1');
+
+        $this->assertSame('10.0.0.1', $input->getValue());
+    }
+
+    public function testGetValueKeepsEmptyStringAfterSetValue(): void
+    {
+        $input = (new InputText('host'))->setDefaultValue('10.0.0.1');
+        $input->setValue('');
+
+        $this->assertSame('', $input->getValue());
+    }
+
+    public function testRequestEmptyStringOverridesDefaultValue(): void
+    {
+        $input = (new InputText('host'))->setDefaultValue('10.0.0.1');
+        (new ArrayRequest(['host' => '']))->setValue($input);
+
+        $this->assertSame('', $input->getValue());
+    }
+
     public function testPlaceholderIsEscaped(): void
     {
         $input = (new InputText('q'))->setPlaceholder('"><x>');

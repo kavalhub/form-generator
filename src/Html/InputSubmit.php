@@ -16,6 +16,10 @@ class InputSubmit extends HtmlElementWithValue implements SkipsValueCollection
         $this->setType('submit');
     }
 
+    /**
+     * No-op: request bind must not overwrite the button label.
+     * Set the visible label via setDefaultValue().
+     */
     public function setValue(string $value): self
     {
         return $this;

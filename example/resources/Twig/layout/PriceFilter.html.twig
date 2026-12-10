@@ -1,6 +1,6 @@
-{% set children = element.all %}
-{% set minEl = children|first %}
-{% set maxEl = children|length > 1 ? children[1] : null %}
+{% set children = element.allAsArray %}
+{% set minEl = children[0] ?? null %}
+{% set maxEl = children[1] ?? null %}
 {% do element.addClass(['demo-price-filter']) %}
 <div{{ element.htmlTrait(['HtmlName'])|raw }}>
   <div class="demo-price-filter__rows">

@@ -11,6 +11,7 @@ use Kavalhub\FormGenerator\Html\InputSubmit;
 use Kavalhub\FormGenerator\Request\Interface\RequestInterface;
 use Kavalhub\FormGenerator\Storage\Interface\ElementStorageInterface;
 use Kavalhub\FormGenerator\Validator\Interface\ElementValidatorInterface;
+use LogicException;
 
 class ElementValidator implements ElementValidatorInterface
 {
@@ -25,7 +26,30 @@ class ElementValidator implements ElementValidatorInterface
 
     public function checkSubmit(InputSubmit $submit): bool
     {
-        return !empty($this->request->get($submit->getFormName()));
+        $posted = $this->request->get($submit->getFormName());
+
+        return is_array($posted) && (string)($posted[0] ?? '') !== '';
+    }
+
+    /**
+     * Hydrate useStorage-полей и гарантировать CSRF-токен до render.
+     * Вызывать перед HTML, когда форма с enableCsrf() / useStorage().
+     */
+    public function prepare(ElementInterface $element): void
+    {
+        if ($element->getComposite()) {
+            foreach ($element->getComposite()->getAll() as $composite) {
+                $this->prepare($composite);
+            }
+        }
+
+        if ($element instanceof CsrfHiddenInput) {
+            $this->ensureCsrfToken($element);
+
+            return;
+        }
+
+        $this->storage?->setDefaultValue($element);
     }
 
     public function handle(ElementInterface $element): bool
@@ -36,85 +60,75 @@ class ElementValidator implements ElementValidatorInterface
             $element->clearErrors();
         }
 
-        // 1. Специальная логика для CSRF
-        if ($element instanceof CsrfHiddenInput) {
-            return $this->handleCsrf($element);
-        }
-
-        // 2. Рекурсия для композитов
         if ($element->getComposite()) {
             foreach ($element->getComposite()->getAll() as $composite) {
                 $this->checkList[] = (new self($this->request, $this->storage))->handle($composite);
             }
         }
-        $this->request->setValue($element);
-        $this->storage->setDefaultValue($element);
 
-        // 3. Валидация required
-        if ($this->validateRequired($element) === false) {
+        $this->request->setValue($element);
+        $this->storage?->setDefaultValue($element);
+
+        if ($element instanceof CsrfHiddenInput) {
+            $this->ensureCsrfToken($element);
+            if ($this->validateCsrfToken($element) === false) {
+                $this->checkList[] = false;
+            }
+        } elseif ($this->validateRequired($element) === false) {
             $this->checkList[] = false;
         }
 
-        // 4. Кастомные валидаторы
         foreach ($element->getCallbackValidatorList() as $callbackValidator) {
             $this->checkList[] = $callbackValidator($element);
         }
 
-        // 5. Итоговая проверка
         $isValid = !in_array(false, $this->checkList, true);
 
         if ($isValid) {
             $element->setValid();
             $this->valid = true;
-            $this->storage->set($element);
+            $this->storage?->set($element);
 
             return true;
         }
 
         $this->valid = false;
+
         return false;
     }
 
-    private function handleCsrf(CsrfHiddenInput $element): bool
+    private function ensureCsrfToken(CsrfHiddenInput $element): void
     {
-        $name = $element->getName();
-        $storedToken = null;
-
-        // Пытаемся получить существующий токен
-        if ($this->storage !== null) {
-            $storedToken = (string)$this->storage->get($name);
+        if ($this->storage === null) {
+            throw new LogicException(
+                'CSRF requires ElementStorageInterface. Pass storage to ElementValidator when using Form::enableCsrf().'
+            );
         }
 
-        // Если токена нет, генерируем новый
-        if ($storedToken === '' || $storedToken === null) {
-            $storedToken = bin2hex(random_bytes(32));
-            if ($this->storage !== null) {
-                $this->storage->set($name, $storedToken);
-            }
+        $this->storage->setDefaultValue($element);
+
+        if ($element->getValue() !== '') {
+            return;
         }
 
-        // Устанавливаем токен в элемент для корректного рендеринга формы
-        $element->setStoredValue($storedToken);
+        $token = bin2hex(random_bytes(32));
+        $element->setStoredValue($token);
+        $this->storage->set($element);
+    }
 
-        // Проверяем токен из запроса
-        $requestValue = $this->request->get($name);
-        $submittedToken = is_array($requestValue) ? ($requestValue[0] ?? '') : ($requestValue ?? '');
+    private function validateCsrfToken(CsrfHiddenInput $element): bool
+    {
+        $requestValue = $this->request->get($element->getFormName());
+        $submittedToken = is_array($requestValue) ? (string)($requestValue[0] ?? '') : '';
+        $storedToken = $element->getValue();
 
-        if (!$element->validateToken((string)$submittedToken, $storedToken)) {
+        if (!$element->validateToken($submittedToken, $storedToken)) {
             $element->addError(['Неверный CSRF-токен']);
-            $this->valid = false;
+
             return false;
         }
 
-        $element->setValid();
-        $this->valid = true;
-
-        // После успешной валидации CSRF-токен регенерируют (защита от replay-атак)
-        $newToken = bin2hex(random_bytes(32));
-        if ($this->storage !== null) {
-            $this->storage->set($name, $newToken);
-        }
-        $element->setStoredValue($newToken);
+        $element->setStoredValue(bin2hex(random_bytes(32)));
 
         return true;
     }
@@ -126,8 +140,10 @@ class ElementValidator implements ElementValidatorInterface
         }
         if (empty($element->getValue())) {
             $element->addError(['Поле должно быть заполнено']);
+
             return false;
         }
+
         return true;
     }
 

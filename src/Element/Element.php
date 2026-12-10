@@ -58,4 +58,12 @@ class Element implements ElementInterface
     {
         return new SplObjectStorage();
     }
+
+    /**
+     * @return list<ElementInterface>
+     */
+    public function getAllAsArray(): array
+    {
+        return [];
+    }
 }

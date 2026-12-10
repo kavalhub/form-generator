@@ -121,6 +121,7 @@ $request = new ArrayRequest(['contact_email' => 'a@b.c']);
 Контракт [`ElementValidatorInterface`](src/Validator/Interface/ElementValidatorInterface.php):
 
 - `checkSubmit(InputSubmit $submit): bool` — была ли отправлена форма
+- `prepare(ElementInterface $element): void` — hydrate `useStorage` / seed CSRF **до** render
 - `handle(ElementInterface $element): bool` — bind из request, required, callbacks, CSRF
 - `isValid(): ?bool` — результат последней проверки
 
@@ -210,11 +211,25 @@ echo (new BladeDecorator($form))
 
 ## CSRF-защита (opt-in)
 
+CSRF — обычное hidden-поле с `useStorage()`. Нужны `SessionElementStorage` (или другой `ElementStorageInterface`) и `prepare()` перед render:
+
 ```php
+$storage = new SessionElementStorage();
+$validator = new ElementValidator($request, $storage);
+
 $form = (new Form('secure'))
     ->enableCsrf()
     ->addElement(/* ... */);
+
+$validator->prepare($form); // токен в HTML
+// … render …
+
+if ($validator->checkSubmit($submit)) {
+    $validator->handle($form); // проверка токена + реген после успеха
+}
 ```
+
+Без storage `prepare()`/`handle()` на форме с CSRF бросают `LogicException`.
 
 ## AJAX (3.1+)
 
@@ -268,9 +283,10 @@ $validator = new ElementValidator(new ElementRequest());
 $handler = new ElementAjaxHandler($validator, new ThemeAjaxRenderStrategy($renderer));
 $form = /* ваша форма */;
 
-$validator->handle($form);
+$validator->handle($form); // один раз за request
 
 if ($validator->checkSubmit($submit)) {
+    // handleForm только рендерит REPLACE; повторный handle() внутри нет
     echo $handler->handleForm($form)->jsonEncode();
     exit;
 }

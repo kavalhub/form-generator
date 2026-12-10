@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Kavalhub\Tests\FormGenerator\Request;
 
 use Kavalhub\FormGenerator\Html\InputText;
+use Kavalhub\FormGenerator\Html\Table\Table;
 use Kavalhub\FormGenerator\Request\ArrayRequest;
 use Kavalhub\FormGenerator\Request\ElementRequest;
 use Kavalhub\FormGenerator\Request\PostOnlyRequest;
@@ -32,6 +33,14 @@ final class RequestTest extends TestCase
         $request->setValue($input);
 
         $this->assertSame('a@b.c', $input->getValue());
+    }
+
+    public function testArrayRequestSetValueIgnoresLayoutWithoutGetFormName(): void
+    {
+        $request = new ArrayRequest(['any' => 'x']);
+        $request->setValue(new Table());
+
+        $this->assertNull($request->get('missing'));
     }
 
     public function testElementRequestReadsGetAndPost(): void
