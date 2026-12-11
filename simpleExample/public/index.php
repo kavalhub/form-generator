@@ -117,12 +117,13 @@ function bindSettingsFromRequest(RequestInterface $request, ElementInterface $el
     }
 }
 
-function applyAjaxMarkers(Form $settings, Form $catalog): void
+function applyAjaxMarkers(Form $settings, Form $catalog, InputSubmit $settingsSubmit): void
 {
     $transport = ($settings->getValueArray()[Constant::TRANSPORT] ?? [])[0] ?? 'classic';
     $enabled = $transport === 'ajax';
     $settings->setAjax($enabled);
     $catalog->setAjax($enabled);
+    $settingsSubmit->setDisabled($enabled);
 }
 
 function elementBelongsTo(ElementInterface $element, ElementInterface $ancestor): bool
@@ -296,7 +297,7 @@ $catalog = (new Form(Constant::CATALOG))->setMethod('get')
 
 $footer = (new Group('footer'))->addElement(
     (new Label('note'))->setLabel(
-        '<p class="mb-0">transport=ajax: тема/транспорт по change без «Применить»; catalog и пагинатор — AJAX. classic: «Применить» и обычные ссылки.</p>',
+        '<p class="mb-0">transport=ajax: тема/транспорт по change; «Применить» disabled; catalog/пагинатор — AJAX. classic: «Применить» и обычные ссылки.</p>',
     )->setAllowHtml(),
 );
 
@@ -324,7 +325,7 @@ $ajaxHandler = new ElementAjaxHandler($validator, new ThemeAjaxRenderStrategy($r
 $validator->prepare($page);
 bindSettingsFromRequest($request, $settings);
 applyThemeFromSettings($settings, $renderer);
-applyAjaxMarkers($settings, $catalog);
+applyAjaxMarkers($settings, $catalog, $settingsSubmit);
 
 if ($isAjax) {
     header('Content-Type: application/json; charset=utf-8');
@@ -336,7 +337,7 @@ if ($isAjax) {
 
     if ($settingsAjax) {
         applyThemeFromSettings($settings, $renderer);
-        applyAjaxMarkers($settings, $catalog);
+        applyAjaxMarkers($settings, $catalog, $settingsSubmit);
         $validator->handle($query);
         $filtered = filterCatalogItems(catalogItems(), (string)$query->getValue());
         rebuildResults(
@@ -385,7 +386,7 @@ if ($isAjax) {
 if ($validator->checkSubmit($settingsSubmit)) {
     if ($validator->handle($settings)) {
         $dispatcher->dispatch(new ElementChangedEvent($page));
-        applyAjaxMarkers($settings, $catalog);
+        applyAjaxMarkers($settings, $catalog, $settingsSubmit);
     }
 }
 

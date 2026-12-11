@@ -18,7 +18,7 @@ simpleExample/
 
 | Действие | Поведение |
 |----------|-----------|
-| Тема / транспорт (transport=ajax) | `$settings->setAjax(true)` → change → REPLACE settings+catalog (без «Применить») |
+| Тема / транспорт (transport=ajax) | `$settings->setAjax(true)` → change → REPLACE settings+catalog; «Применить» `setDisabled` |
 | «Применить» (classic) | Полная перезагрузка |
 | Поле поиска (transport=ajax) | `handleField` → REPLACE `CLASS`/`ERROR` |
 | «Найти» / пагинатор (transport=ajax) | `$catalog->setAjax(true)` → `handleBlock(results)` / `.js-paginator-ajax` |
