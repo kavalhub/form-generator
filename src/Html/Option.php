@@ -28,10 +28,19 @@ class Option extends HtmlElementWithValue
         return $this->parent->getFormName();
     }
 
+    public function clearValue(): self
+    {
+        $this->setSelected(false);
+
+        return $this;
+    }
+
     public function setValue(string $value): self
     {
         if ($value === $this->getValue()) {
             $this->setSelected();
+        } else {
+            $this->setSelected(false);
         }
 
         return $this;

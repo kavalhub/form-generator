@@ -53,6 +53,18 @@ class Select extends HtmlCompositeElementWithValue
         return $array;
     }
 
+    public function clearValue(): self
+    {
+        $this->value = null;
+        foreach ($this->getAll() as $element) {
+            if ($element instanceof Option) {
+                $element->clearValue();
+            }
+        }
+
+        return $this;
+    }
+
     public function setValue(string $value): self
     {
         $this->value = $value;
