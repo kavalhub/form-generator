@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Kavalhub\Tests\FormGenerator\Request;
 
+use Kavalhub\FormGenerator\Html\InputCheckbox;
 use Kavalhub\FormGenerator\Html\InputText;
 use Kavalhub\FormGenerator\Html\Table\Table;
 use Kavalhub\FormGenerator\Request\ArrayRequest;
@@ -85,5 +86,32 @@ final class RequestTest extends TestCase
         $this->assertSame(['posted'], $request->get('field'));
 
         unset($_POST['field']);
+    }
+
+    public function testCheckboxClearsDefaultCheckedWhenMissingFromRequest(): void
+    {
+        $checkbox = (new InputCheckbox('field', 'client_active'))->setChecked();
+        $request = new ArrayRequest([]);
+        $request->setValue($checkbox);
+
+        $this->assertFalse($checkbox->isChecked());
+    }
+
+    public function testCheckboxGroupBindsOnlyPostedValues(): void
+    {
+        $clientActive = (new InputCheckbox('field', 'client_active'))->setChecked();
+        $userActive = (new InputCheckbox('field', 'user_active'))->setChecked();
+        $login = new InputCheckbox('field', 'login');
+        $request = new ArrayRequest([
+            'field' => ['client_active', 'login'],
+        ]);
+
+        $request->setValue($clientActive);
+        $request->setValue($userActive);
+        $request->setValue($login);
+
+        $this->assertTrue($clientActive->isChecked());
+        $this->assertFalse($userActive->isChecked());
+        $this->assertTrue($login->isChecked());
     }
 }

@@ -30,10 +30,16 @@ class InputRadio extends HtmlElementWithValue
         return parent::setDefaultValue($defaultValue);
     }
 
-    public function setValue(string $value): self
+    public function clearValue(): self
     {
         $this->setChecked(false);
-        if ($value === $this->getValue()) {
+
+        return $this;
+    }
+
+    public function setValue(string $value): self
+    {
+        if ($value === $this->getDefaultValue()) {
             $this->setChecked();
         }
 

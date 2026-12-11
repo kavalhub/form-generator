@@ -31,6 +31,11 @@ class CsrfHiddenInput extends InputHidden
         return $this;
     }
 
+    public function clearValue(): self
+    {
+        return $this;
+    }
+
     public function validateToken(string $submittedToken, string $storedToken): bool
     {
         if ($submittedToken === '') {
