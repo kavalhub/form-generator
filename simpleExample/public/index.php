@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/bootstrap.php';
 
+use Kavalhub\FormGenerator\Ajax\AjaxMode;
+use Kavalhub\FormGenerator\Ajax\AjaxReplaceItem;
 use Kavalhub\FormGenerator\Ajax\AjaxRequest;
+use Kavalhub\FormGenerator\Ajax\AjaxResponse;
 use Kavalhub\FormGenerator\Ajax\ElementAjaxHandler;
 use Kavalhub\FormGenerator\Ajax\ThemeAjaxRenderStrategy;
 use Kavalhub\FormGenerator\Event\ElementChangedEvent;
@@ -109,17 +112,30 @@ function bindSettingsFromRequest(RequestInterface $request, ElementInterface $el
         }
     }
 
-    $request->setValue($element);
+    if ($request->get($element->getFormName()) !== null) {
+        $request->setValue($element);
+    }
 }
 
-function applyAjaxMarkers(Form $settings, InputText $query, InputSubmit $catalogSubmit, Paginator $paginator): void
+function applyAjaxMarkers(Form $settings, Form $catalog): void
 {
     $transport = ($settings->getValueArray()[Constant::TRANSPORT] ?? [])[0] ?? 'classic';
     $enabled = $transport === 'ajax';
-    $query->setAjax($enabled);
-    $catalogSubmit->setAjax($enabled);
-    // Пагинатор всегда AJAX (как FacetProductForm / edu-928)
-    $paginator->setAjax(true);
+    $settings->setAjax($enabled);
+    $catalog->setAjax($enabled);
+}
+
+function elementBelongsTo(ElementInterface $element, ElementInterface $ancestor): bool
+{
+    $current = $element;
+    while ($current !== null) {
+        if ($current === $ancestor) {
+            return true;
+        }
+        $current = $current->getParent();
+    }
+
+    return false;
 }
 
 /**
@@ -280,7 +296,7 @@ $catalog = (new Form(Constant::CATALOG))->setMethod('get')
 
 $footer = (new Group('footer'))->addElement(
     (new Label('note'))->setLabel(
-        '<p class="mb-0">Тема — полный reload. Поле поиска — field REPLACE (CLASS/ERROR). Пагинатор — block REPLACE results.</p>',
+        '<p class="mb-0">transport=ajax: тема/транспорт по change без «Применить»; catalog и пагинатор — AJAX. classic: «Применить» и обычные ссылки.</p>',
     )->setAllowHtml(),
 );
 
@@ -308,13 +324,39 @@ $ajaxHandler = new ElementAjaxHandler($validator, new ThemeAjaxRenderStrategy($r
 $validator->prepare($page);
 bindSettingsFromRequest($request, $settings);
 applyThemeFromSettings($settings, $renderer);
-applyAjaxMarkers($settings, $query, $catalogSubmit, $paginator);
+applyAjaxMarkers($settings, $catalog);
 
 if ($isAjax) {
     header('Content-Type: application/json; charset=utf-8');
 
     $targetId = AjaxRequest::readTargetId();
     $target = $targetId !== null ? ElementDataCollector::findById($page, $targetId) : null;
+    $settingsAjax = ($target !== null && elementBelongsTo($target, $settings))
+        || $validator->checkSubmit($settingsSubmit);
+
+    if ($settingsAjax) {
+        applyThemeFromSettings($settings, $renderer);
+        applyAjaxMarkers($settings, $catalog);
+        $validator->handle($query);
+        $filtered = filterCatalogItems(catalogItems(), (string)$query->getValue());
+        rebuildResults(
+            $settings,
+            $catalog,
+            $table,
+            $paginator,
+            $validator,
+            $settingsSubmit,
+            $catalogSubmit,
+            $filtered,
+        );
+        $strategy = new ThemeAjaxRenderStrategy($renderer);
+        $response = (new AjaxResponse())
+            ->addReplace(AjaxReplaceItem::fromElement($settings, AjaxMode::Block, $strategy))
+            ->addReplace(AjaxReplaceItem::fromElement($catalog, AjaxMode::Block, $strategy));
+        echo $response->jsonEncode();
+
+        return;
+    }
 
     if ($target instanceof InputText && $targetId !== null) {
         echo $ajaxHandler->handleField($page, $targetId)->jsonEncode();
@@ -322,7 +364,7 @@ if ($isAjax) {
         return;
     }
 
-    // Submit / paginator: settings (CSRF) не трогаем; Table без getFormName — не handle($catalog)
+    // Submit / paginator catalog: settings (CSRF) не трогаем; Table без getFormName — не handle($catalog)
     $validator->handle($query);
     $filtered = filterCatalogItems(catalogItems(), (string)$query->getValue());
     rebuildResults(
@@ -343,7 +385,7 @@ if ($isAjax) {
 if ($validator->checkSubmit($settingsSubmit)) {
     if ($validator->handle($settings)) {
         $dispatcher->dispatch(new ElementChangedEvent($page));
-        applyAjaxMarkers($settings, $query, $catalogSubmit, $paginator);
+        applyAjaxMarkers($settings, $catalog);
     }
 }
 

@@ -19,10 +19,12 @@ abstract class AbstractElementRequest implements RequestInterface
 
         $element->clearValue();
         $value = $this->get($element->getFormName());
-        if (isset($value)) {
-            foreach ($value as $item) {
-                $element->setValue((string)$item);
-            }
+        if ($value === null) {
+            return;
+        }
+
+        foreach ($value as $item) {
+            $element->setValue((string)$item);
         }
     }
 }
