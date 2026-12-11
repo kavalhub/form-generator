@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Kavalhub\FormGenerator\Request;
 
+use Kavalhub\FormGenerator\Element\CompositeElementWithValue;
+use Kavalhub\FormGenerator\Element\ElementWithValue;
 use Kavalhub\FormGenerator\Element\Interface\ElementInterface;
 use Kavalhub\FormGenerator\Request\Interface\RequestInterface;
 
@@ -12,18 +14,28 @@ abstract class AbstractElementRequest implements RequestInterface
 
     public function setValue(ElementInterface $element): void
     {
-        // Layout-композиты (Table/Tr/Td/…) без getFormName — не value-поля
-        if (!method_exists($element, 'getFormName')) {
+        $valueElement = $this->valueElement($element);
+        if ($valueElement === null) {
             return;
         }
 
-        $value = $this->get($element->getFormName());
-        if (isset($value)) {
-            foreach ($value as $item) {
-                if (method_exists($element, 'setValue')) {
-                    $element->setValue((string)$item);
-                }
-            }
+        $valueElement->clearValue();
+        $value = $this->get($valueElement->getFormName());
+        if ($value === null) {
+            return;
         }
+
+        foreach ($value as $item) {
+            $valueElement->setValue((string)$item);
+        }
+    }
+
+    private function valueElement(ElementInterface $element): ElementWithValue|CompositeElementWithValue|null
+    {
+        if ($element instanceof ElementWithValue || $element instanceof CompositeElementWithValue) {
+            return $element;
+        }
+
+        return null;
     }
 }

@@ -1,7 +1,18 @@
 (function () {
-    // Делаем функцию асинхронной для удобной работы с fetch и await
-    async function send(el) {
-        const form = el.form || el.closest('form');
+    function mergeHrefIntoBody(body, href) {
+        if (!href) {
+            return body;
+        }
+        const url = new URL(href, window.location.href);
+        url.searchParams.forEach((value, key) => {
+            body.set(key, value);
+        });
+        return body;
+    }
+
+    async function send(el, options) {
+        const opts = options || {};
+        const form = el.form || (el.closest && el.closest('form'));
         const url = (form && form.getAttribute('action')) || window.location.href;
         const scope = form || document;
         const body = new FormData();
@@ -16,6 +27,15 @@
             body.append(element.name, element.value);
         });
 
+        if (opts.href) {
+            mergeHrefIntoBody(body, opts.href);
+        }
+
+        if (el && el.name && el.value !== undefined
+            && (el.type === 'submit' || el.tagName === 'BUTTON')) {
+            body.set(el.name, el.value);
+        }
+
         try {
             const response = await fetch(url, {
                 method: 'POST',
@@ -28,26 +48,15 @@
                 return;
             }
 
-            // Парсим JSON-ответ от сервера
             const data = await response.json();
 
-            // Проверяем наличие маркера REPLACE и что это массив
             if (data && Array.isArray(data.REPLACE)) {
                 data.REPLACE.forEach((item) => {
-                    // Ищем элемент по ID
                     const targetEl = document.getElementById(item.ID);
 
-                    if (targetEl) {
-                        // Вариант 1: Простая замена всего элемента (включая его самого)
+                    if (targetEl && Object.prototype.hasOwnProperty.call(item, 'HTML')) {
                         targetEl.outerHTML = item.HTML;
-
-                        /*
-                        // Вариант 2 (более современный и безопасный для некоторых фреймворков):
-                        // const temp = document.createElement('div');
-                        // temp.innerHTML = item.HTML.trim();
-                        // targetEl.replaceWith(temp.firstElementChild);
-                        */
-                    } else {
+                    } else if (!targetEl) {
                         console.warn(`Элемент с ID "${item.ID}" не найден в DOM для замены.`);
                     }
                 });
@@ -62,21 +71,38 @@
         if (!(el instanceof Element) || !el.matches('[data-fg-ajax]')) {
             return;
         }
-        // Передаем элемент как аргумент, так как send теперь не использует this
         send(el);
     }
 
     document.addEventListener('change', fromTarget);
     document.addEventListener('input', fromTarget);
     document.addEventListener('click', (event) => {
-        const el = event.target instanceof Element
-                   ? event.target.closest('[data-fg-ajax]')
-                   : null;
-
-        if (!el || (el.type !== 'submit' && el.tagName !== 'BUTTON')) {
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target) {
             return;
         }
-        event.preventDefault();
-        send(el);
+
+        const paginatorLink = target.closest('.js-paginator-ajax a[href]');
+        if (paginatorLink) {
+            event.preventDefault();
+            send(paginatorLink, { href: paginatorLink.getAttribute('href') || '' });
+            return;
+        }
+
+        const el = target.closest('[data-fg-ajax]');
+        if (!el) {
+            return;
+        }
+
+        if (el.tagName === 'A') {
+            event.preventDefault();
+            send(el, { href: el.getAttribute('href') || '' });
+            return;
+        }
+
+        if (el.type === 'submit' || el.tagName === 'BUTTON') {
+            event.preventDefault();
+            send(el);
+        }
     });
 })();

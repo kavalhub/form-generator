@@ -23,12 +23,19 @@ trait Value
 
     public function getValue(): string
     {
-        return $this->value !== null ? $this->value : $this->defaultValue;
+        return $this->value ?? $this->defaultValue;
     }
 
     public function setValue(string $value): self
     {
         $this->value = $value;
+        return $this;
+    }
+
+    public function clearValue(): self
+    {
+        $this->value = null;
+
         return $this;
     }
 

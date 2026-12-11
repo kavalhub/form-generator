@@ -25,6 +25,11 @@ class InputSubmit extends HtmlElementWithValue implements SkipsValueCollection
         return $this;
     }
 
+    public function clearValue(): self
+    {
+        return $this;
+    }
+
     public function render(string $innerHtml = ''): string
     {
         return '<input' . $this->getHtmlTrait() . '>';

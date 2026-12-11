@@ -31,6 +31,13 @@ class InputCheckbox extends HtmlElementWithValue
         return parent::setDefaultValue($defaultValue);
     }
 
+    public function clearValue(): self
+    {
+        $this->setChecked(false);
+
+        return $this;
+    }
+
     public function setValue(string $value): self
     {
         if ($value === $this->getDefaultValue()) {

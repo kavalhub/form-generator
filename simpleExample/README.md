@@ -18,10 +18,11 @@ simpleExample/
 
 | Действие | Поведение |
 |----------|-----------|
-| Тема / транспорт / «Применить» | Полная перезагрузка (settings **без** `setAjax`) |
+| Тема / транспорт (transport=ajax) | `$settings->setAjax(true)` → change → REPLACE settings+catalog; «Применить» `setDisabled` |
+| «Применить» (classic) | Полная перезагрузка |
 | Поле поиска (transport=ajax) | `handleField` → REPLACE `CLASS`/`ERROR` |
-| «Найти» / пагинатор (transport=ajax) | `handle` catalog + `handleBlock(results)` → REPLACE HTML |
-| classic | Обычный GET, без `data-fg-ajax` |
+| «Найти» / пагинатор (transport=ajax) | `$catalog->setAjax(true)` → `handleBlock(results)` / `.js-paginator-ajax` |
+| classic | Обычный GET; пагинатор — нативные ссылки без AJAX |
 
 JS (`form-generator-ajax.js`) — только транспорт: маркеры `data-fg-ajax` / `.js-paginator-ajax`, fetch, применение `REPLACE`/`CLASS`/`ERROR`. Сценарии — в PHP demo.
 

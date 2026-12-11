@@ -130,6 +130,13 @@ final class PaginatorTest extends TestCase
         $this->assertSame('js-paginator-ajax', $paginator->getClass());
     }
 
+    public function testAjaxClassEmptyWhenDisabled(): void
+    {
+        $paginator = (new Paginator())->setAjax(true)->setAjax(false);
+
+        $this->assertSame('', $paginator->getClass());
+    }
+
     public function testRenderOutputsNavigationLinksWithoutInputs(): void
     {
         $form = new Form('fl');
